@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>PROTOCOLO NOMOS</title>
+  <style>
+    /* ─── RESET & BASE ─────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #000000;
+      --green:     #00ff41;
+      --green-dim: #00b32c;
+      --green-glow:#00ff4133;
+      --bone:      #e8e8d0;
+      --red:       #ff2222;
+      --amber:     #ffb300;
+      --panel:     #0a0a0a;
+      --border:    #1a1a1a;
+      --border-g:  #00ff4122;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--green);
+      font-family: 'Courier New', 'Lucida Console', monospace;
+      overflow: hidden;
+    }
+
+    /* ─── SCANLINE OVERLAY ─────────────────────────────── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0,0,0,0.07) 2px,
+        rgba(0,0,0,0.07) 4px
+      );
+      pointer-events: none;
+      z-index: 9999;
+    }
+
+    /* ─── NOISE GRAIN ──────────────────────────────────── */
+    body::after {
+      content: '';
+      position: fixed;
+      inset: -50%;
+      width: 200%;
+      height: 200%;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 9998;
+      opacity: .4;
+      animation: grain 0.8s steps(1) infinite;
+    }
+
+    @keyframes grain {
+      0%,100%{transform:translate(0,0)}10%{transform:translate(-2%,-3%)}20%{transform:translate(2%,2%)}
+      30%{transform:translate(-1%,3%)}40%{transform:translate(3%,-1%)}50%{transform:translate(-3%,1%)}
+      60%{transform:translate(1%,-2%)}70%{transform:translate(-2%,3%)}80%{transform:translate(2%,-3%)}90%{transform:translate(1%,2%)}
+    }
+
+    /* ─── CURSOR BLINK ─────────────────────────────────── */
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+    .cursor::after { content:'█'; animation: blink 1s step-end infinite; margin-left:2px; }
+
+    /* ─── GLITCH TEXT ──────────────────────────────────── */
+    @keyframes glitch {
+      0%{text-shadow:2px 0 var(--red),-2px 0 #00f}
+      20%{text-shadow:-3px 0 var(--red),3px 0 #00f}
+      40%{text-shadow:3px 0 #00f,-3px 0 var(--red)}
+      60%{text-shadow:-2px 0 var(--red),2px 0 #00f}
+      80%{text-shadow:2px 0 #00f,-2px 0 var(--red)}
+      100%{text-shadow:none}
+    }
+    .glitch { animation: glitch 4s infinite; }
+
+    /* ─── TYPING EFFECT ────────────────────────────────── */
+    @keyframes typing {
+      from { width: 0 }
+      to   { width: 100% }
+    }
+
+    /* ─── SCREEN COMMON ────────────────────────────────── */
+    .screen {
+      display: none;
+      position: fixed;
+      inset: 0;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      animation: fadeIn 0.4s ease;
+    }
+    .screen.active { display: flex; }
+    @keyframes fadeIn { from{opacity:0;transform:scale(.98)} to{opacity:1;transform:scale(1)} }
+
+    /* ─── TOP BAR (shared) ─────────────────────────────── */
+    .topbar {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      height: 30px;
+      border-bottom: 1px solid var(--border-g);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+      font-size: 10px;
+      color: var(--green-dim);
+      background: var(--bg);
+      z-index: 100;
+      letter-spacing: 2px;
+    }
+    .topbar span { color: var(--green); }
+
+    /* ════════════════════════════════════════════════════
+       LOGIN SCREEN
+    ════════════════════════════════════════════════════ */
+    #loginScreen {
+      background: var(--bg);
+    }
+
+    .login-frame {
+      width: min(500px, 92vw);
+      border: 1px solid var(--green-dim);
+      padding: 48px 40px 40px;
+      position: relative;
+      box-shadow: 0 0 60px var(--green-glow), inset 0 0 40px rgba(0,255,65,.03);
+    }
+
+    /* corner brackets */
+    .login-frame::before, .login-frame::after,
+    .login-frame .corner-br, .login-frame .corner-bl {
+      content: '';
+      position: absolute;
+      width: 14px; height: 14px;
+    }
+    .login-frame::before  { top:-1px; left:-1px; border-top:2px solid var(--green); border-left:2px solid var(--green); }
+    .login-frame::after   { top:-1px; right:-1px; border-top:2px solid var(--green); border-right:2px solid var(--green); }
+    .login-frame .corner-br { bottom:-1px; right:-1px; border-bottom:2px solid var(--green); border-right:2px solid var(--green); }
+    .login-frame .corner-bl { bottom:-1px; left:-1px; border-bottom:2px solid var(--green); border-left:2px solid var(--green); }
+
+    .login-badge {
+      position: absolute;
+      top: -12px; left: 50%;
+      transform: translateX(-50%);
+      background: var(--bg);
+      padding: 0 12px;
+      font-size: 9px;
+      letter-spacing: 4px;
+      color: var(--green-dim);
+      white-space: nowrap;
+    }
+
+    .restricted-title {
+      text-align: center;
+      margin-bottom: 36px;
+    }
+    .restricted-title h1 {
+      font-size: clamp(18px, 4vw, 26px);
+      letter-spacing: 3px;
+      line-height: 1.4;
+      text-shadow: 0 0 20px var(--green);
+    }
+    .restricted-title .sub {
+      font-size: 10px;
+      letter-spacing: 6px;
+      color: var(--green-dim);
+      margin-top: 8px;
+    }
+    .restricted-title .warning {
+      margin-top: 12px;
+      font-size: 9px;
+      color: var(--red);
+      letter-spacing: 2px;
+      border: 1px solid var(--red);
+      padding: 4px 10px;
+      display: inline-block;
+    }
+
+    /* ─── FORM FIELDS ──────────────────────────────────── */
+    .field-group { margin-bottom: 20px; }
+    .field-label {
+      display: block;
+      font-size: 9px;
+      letter-spacing: 3px;
+      color: var(--green-dim);
+      margin-bottom: 6px;
+    }
+    .field-input {
+      width: 100%;
+      background: transparent;
+      border: none;
+      border-bottom: 1px solid var(--green-dim);
+      color: var(--green);
+      font-family: inherit;
+      font-size: 14px;
+      padding: 8px 0;
+      outline: none;
+      letter-spacing: 1px;
+      transition: border-color .2s;
+      caret-color: var(--green);
+    }
+    .field-input:focus { border-bottom-color: var(--green); box-shadow: 0 1px 0 var(--green); }
+    .field-input::placeholder { color: #1a3a1a; }
+    .field-input:-webkit-autofill,
+    .field-input:-webkit-autofill:focus {
+      -webkit-text-fill-color: var(--green);
+      -webkit-box-shadow: 0 0 0 1000px #000 inset;
+      caret-color: var(--green);
+    }
+
+    /* ─── BUTTONS ──────────────────────────────────────── */
+    .btn-row { display: flex; gap: 12px; margin-top: 28px; }
+    .btn {
+      flex: 1;
+      background: transparent;
+      border: 1px solid var(--green-dim);
+      color: var(--green);
+      font-family: inherit;
+      font-size: 11px;
+      letter-spacing: 3px;
+      padding: 12px 8px;
+      cursor: pointer;
+      transition: all .2s;
+      position: relative;
+      overflow: hidden;
+    }
+    .btn::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: var(--green);
+      transform: scaleX(0);
+      transform-origin: left;
+      transition: transform .2s;
+      opacity: .08;
+    }
+    .btn:hover { border-color: var(--green); box-shadow: 0 0 12px var(--green-glow); }
+    .btn:hover::before { transform: scaleX(1); }
+    .btn.primary { border-color: var(--green); background: rgba(0,255,65,.05); }
+    .btn:disabled { opacity: .4; cursor: not-allowed; }
+
+    /* ─── STATUS ───────────────────────────────────────── */
+    #loginStatus {
+      font-size: 10px;
+      letter-spacing: 2px;
+      min-height: 20px;
+      margin-top: 16px;
+      text-align: center;
+      transition: color .2s;
+    }
+    #loginStatus.error { color: var(--red); }
+    #loginStatus.ok    { color: var(--green); }
+    #loginStatus.info  { color: var(--amber); }
+
+    /* ─── PROGRESS BAR ─────────────────────────────────── */
+    .progress-bar {
+      height: 2px;
+      background: var(--border);
+      margin-top: 8px;
+      overflow: hidden;
+      display: none;
+    }
+    .progress-bar.active { display: block; }
+    .progress-fill {
+      height: 100%;
+      background: var(--green);
+      width: 0%;
+      animation: load 1.4s ease-in-out infinite;
+    }
+    @keyframes load { 0%{width:0%;margin-left:0} 50%{width:60%;margin-left:20%} 100%{width:0%;margin-left:100%} }
+
+    /* ════════════════════════════════════════════════════
+       DASHBOARD SCREEN
+    ════════════════════════════════════════════════════ */
+    #dashScreen {
+      background: var(--bg);
+      padding-top: 30px;
+    }
+
+    .dash-layout {
+      width: min(900px, 96vw);
+      height: calc(100vh - 30px);
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      grid-template-columns: 260px 1fr;
+      gap: 0;
+      overflow: hidden;
+    }
+
+    /* ─── HEADER ───────────────────────────────────────── */
+    .dash-header {
+      grid-column: 1 / -1;
+      border-bottom: 1px solid var(--border-g);
+      padding: 16px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .dash-logo {
+      font-size: 11px;
+      letter-spacing: 6px;
+      text-shadow: 0 0 10px var(--green);
+    }
+    .dash-logo span { color: var(--green-dim); }
+    .dash-user {
+      font-size: 9px;
+      letter-spacing: 2px;
+      color: var(--green-dim);
+      text-align: right;
+      line-height: 1.8;
+    }
+    .dash-user b { color: var(--green); }
+
+    /* ─── SIDEBAR ──────────────────────────────────────── */
+    .dash-sidebar {
+      border-right: 1px solid var(--border-g);
+      padding: 24px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      overflow-y: auto;
+    }
+
+    .nav-section {
+      font-size: 8px;
+      letter-spacing: 4px;
+      color: var(--green-dim);
+      padding: 12px 10px 6px;
+    }
+
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      font-size: 11px;
+      letter-spacing: 2px;
+      color: var(--green-dim);
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: all .15s;
+      position: relative;
+    }
+    .nav-item:hover { color: var(--green); border-color: var(--border-g); background: rgba(0,255,65,.03); }
+    .nav-item.active {
+      color: var(--green);
+      border-color: var(--green-dim);
+      background: rgba(0,255,65,.05);
+      box-shadow: 0 0 8px rgba(0,255,65,.1);
+    }
+    .nav-item.active::before {
+      content: '';
+      position: absolute;
+      left: -1px; top: 0; bottom: 0;
+      width: 2px;
+      background: var(--green);
+      box-shadow: 0 0 6px var(--green);
+    }
+    .nav-icon { font-size: 13px; width: 18px; text-align: center; }
+
+    /* ─── MAIN CONTENT ─────────────────────────────────── */
+    .dash-main {
+      padding: 28px 28px 20px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* ─── SALDO CARD ───────────────────────────────────── */
+    .saldo-card {
+      border: 1px solid var(--green-dim);
+      padding: 36px 32px;
+      position: relative;
+      box-shadow: 0 0 40px rgba(0,255,65,.08), inset 0 0 30px rgba(0,255,65,.02);
+      background: rgba(0,255,65,.015);
+    }
+    .saldo-card::before, .saldo-card::after,
+    .saldo-card .c-br, .saldo-card .c-bl {
+      content: '';
+      position: absolute;
+      width: 10px; height: 10px;
+    }
+    .saldo-card::before  { top:-1px; left:-1px; border-top:2px solid var(--green); border-left:2px solid var(--green); }
+    .saldo-card::after   { top:-1px; right:-1px; border-top:2px solid var(--green); border-right:2px solid var(--green); }
+    .saldo-card .c-br { bottom:-1px; right:-1px; border-bottom:2px solid var(--green); border-right:2px solid var(--green); }
+    .saldo-card .c-bl { bottom:-1px; left:-1px; border-bottom:2px solid var(--green); border-left:2px solid var(--green); }
+
+    .saldo-label {
+      font-size: 9px;
+      letter-spacing: 5px;
+      color: var(--green-dim);
+      margin-bottom: 14px;
+    }
+    .saldo-value {
+      font-size: clamp(36px, 6vw, 56px);
+      letter-spacing: 2px;
+      text-shadow: 0 0 30px var(--green), 0 0 60px rgba(0,255,65,.3);
+      line-height: 1;
+      transition: opacity .3s;
+    }
+    .saldo-value.updating { opacity: .4; }
+    .saldo-meta {
+      margin-top: 16px;
+      font-size: 9px;
+      letter-spacing: 2px;
+      color: var(--green-dim);
+      display: flex;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+    .saldo-meta span { display: flex; gap: 6px; align-items: center; }
+    .saldo-meta b { color: var(--green); }
+
+    .live-dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 6px var(--green);
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.4;transform:scale(.7)} }
+
+    /* ─── STATS ROW ────────────────────────────────────── */
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 12px;
+    }
+    .stat-box {
+      border: 1px solid var(--border-g);
+      padding: 16px 14px;
+      background: rgba(0,255,65,.01);
+      transition: border-color .2s;
+    }
+    .stat-box:hover { border-color: var(--green-dim); }
+    .stat-title { font-size: 8px; letter-spacing: 3px; color: var(--green-dim); margin-bottom: 8px; }
+    .stat-val   { font-size: 18px; letter-spacing: 1px; }
+    .stat-sub   { font-size: 8px; letter-spacing: 1px; color: var(--green-dim); margin-top: 4px; }
+
+    /* ─── ACTIVITY LOG ─────────────────────────────────── */
+    .log-box {
+      border: 1px solid var(--border-g);
+      flex: 1;
+    }
+    .log-header {
+      border-bottom: 1px solid var(--border-g);
+      padding: 10px 16px;
+      font-size: 9px;
+      letter-spacing: 3px;
+      color: var(--green-dim);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .log-body { padding: 12px 16px; display: flex; flex-direction: column; gap: 6px; }
+    .log-entry {
+      font-size: 10px;
+      letter-spacing: 1px;
+      color: var(--green-dim);
+      display: flex;
+      gap: 12px;
+      line-height: 1.6;
+      border-bottom: 1px solid #0a0a0a;
+      padding-bottom: 6px;
+    }
+    .log-entry .ts { color: #2a4a2a; min-width: 80px; }
+    .log-entry .msg { color: var(--green-dim); }
+    .log-entry .msg.ok  { color: var(--green); }
+    .log-entry .msg.err { color: var(--red); }
+
+    /* ─── FOOTER ───────────────────────────────────────── */
+    .dash-footer {
+      grid-column: 1 / -1;
+      border-top: 1px solid var(--border-g);
+      padding: 10px 24px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 8px;
+      letter-spacing: 2px;
+      color: #1f3f1f;
+    }
+
+    /* ─── LOGOUT ───────────────────────────────────────── */
+    .btn-logout {
+      background: transparent;
+      border: 1px solid #1a1a1a;
+      color: #2a4a2a;
+      font-family: inherit;
+      font-size: 8px;
+      letter-spacing: 3px;
+      padding: 6px 12px;
+      cursor: pointer;
+      transition: all .2s;
+    }
+    .btn-logout:hover { border-color: var(--red); color: var(--red); box-shadow: 0 0 8px rgba(255,34,34,.2); }
+
+    /* ─── SPINNER SCREEN ───────────────────────────────── */
+    #loadScreen {
+      flex-direction: column;
+      gap: 16px;
+    }
+    .spinner-text { font-size: 11px; letter-spacing: 4px; color: var(--green-dim); }
+    .spinner-bar  { width: 200px; height: 1px; background: var(--border); overflow: hidden; }
+    .spinner-fill { height: 100%; background: var(--green); animation: load 1.2s ease-in-out infinite; }
+
+    /* ─── SCROLLBAR ────────────────────────────────────── */
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--green-dim); }
+
+    /* ─── RESPONSIVE ───────────────────────────────────── */
+    @media (max-width: 600px) {
+      .dash-layout { grid-template-columns: 1fr; grid-template-rows: auto auto 1fr auto; }
+      .dash-sidebar { display: none; }
+      .dash-main { padding: 16px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ════ TOPBAR ════════════════════════════════════════ -->
+<div class="topbar">
+  <span>PROTOCOLO</span>NOMOS v2.1.0
+  <span id="clockDisplay">--:--:-- UTC</span>
+</div>
+
+<!-- ════ LOAD SCREEN ══════════════════════════════════ -->
+<div class="screen active" id="loadScreen">
+  <div class="spinner-text cursor">INICIALIZANDO SISTEMA</div>
+  <div class="spinner-bar"><div class="spinner-fill"></div></div>
+  <div style="font-size:9px;letter-spacing:3px;color:#1a3a1a;margin-top:8px;">ESTABLECIENDO CONEXIÓN SEGURA...</div>
+</div>
+
+<!-- ════ LOGIN SCREEN ═════════════════════════════════ -->
+<div class="screen" id="loginScreen">
+  <div class="login-frame">
+    <div class="corner-br"></div>
+    <div class="corner-bl"></div>
+    <div class="login-badge">■ SISTEMA SEGURO ■</div>
+
+    <div class="restricted-title">
+      <h1 class="glitch">ACCESO RESTRINGIDO</h1>
+      <div class="sub">SOLO CON INVITACIÓN</div>
+      <div class="warning">⚠ ÁREA DE ACCESO CONTROLADO ⚠</div>
+    </div>
+
+    <div class="field-group">
+      <label class="field-label" for="emailInput">// IDENTIFICADOR DE ACCESO</label>
+      <input class="field-input" id="emailInput" type="email" placeholder="usuario@dominio.com" autocomplete="email"/>
+    </div>
+
+    <div class="field-group">
+      <label class="field-label" for="passInput">// CLAVE DE AUTORIZACIÓN</label>
+      <input class="field-input" id="passInput" type="password" placeholder="••••••••••••" autocomplete="current-password"/>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn primary" id="btnLogin">INICIAR SESIÓN</button>
+      <button class="btn" id="btnRegister">REGISTRARSE</button>
+    </div>
+
+    <div class="progress-bar" id="loginProgress"><div class="progress-fill"></div></div>
+    <div id="loginStatus"></div>
+  </div>
+</div>
+
+<!-- ════ DASHBOARD SCREEN ════════════════════════════ -->
+<div class="screen" id="dashScreen">
+  <div class="dash-layout">
+
+    <!-- HEADER -->
+    <div class="dash-header">
+      <div class="dash-logo"><span>▓</span> PROTOCOLO NOMOS <span>▓</span></div>
+      <div class="dash-user">
+        <div>OPERADOR: <b id="userEmail">—</b></div>
+        <div>SESIÓN ACTIVA · NIVEL: <b>AUTORIZADO</b></div>
+      </div>
+    </div>
+
+    <!-- SIDEBAR -->
+    <div class="dash-sidebar">
+      <div class="nav-section">// MÓDULOS</div>
+      <div class="nav-item active"><span class="nav-icon">◈</span> CARTERA</div>
+      <div class="nav-item"><span class="nav-icon">⬡</span> MOVIMIENTOS</div>
+      <div class="nav-item"><span class="nav-icon">◐</span> ANÁLISIS</div>
+      <div class="nav-item"><span class="nav-icon">▣</span> CONTRATOS</div>
+
+      <div class="nav-section">// SISTEMA</div>
+      <div class="nav-item"><span class="nav-icon">◎</span> PERFIL</div>
+      <div class="nav-item"><span class="nav-icon">⊕</span> SEGURIDAD</div>
+      <div class="nav-item"><span class="nav-icon">◳</span> REPORTES</div>
+
+      <div style="flex:1"></div>
+      <button class="btn-logout" id="btnLogout">[ CERRAR SESIÓN ]</button>
+    </div>
+
+    <!-- MAIN -->
+    <div class="dash-main">
+
+      <!-- SALDO -->
+      <div class="saldo-card">
+        <div class="c-br"></div>
+        <div class="c-bl"></div>
+        <div class="saldo-label">// SALDO DISPONIBLE</div>
+        <div class="saldo-value" id="saldoDisplay">$ —</div>
+        <div class="saldo-meta">
+          <span><div class="live-dot"></div> TIEMPO REAL</span>
+          <span>BASE: <b id="metaBase">—</b></span>
+          <span>MULTIPLICADOR: <b id="metaMult">—</b></span>
+        </div>
+      </div>
+
+      <!-- STATS -->
+      <div class="stats-row">
+        <div class="stat-box">
+          <div class="stat-title">// ESTADO</div>
+          <div class="stat-val" style="color:var(--green);font-size:13px;">ACTIVO</div>
+          <div class="stat-sub">CUENTA VERIFICADA</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-title">// PROTOCOLO</div>
+          <div class="stat-val" style="font-size:13px;">NOMOS</div>
+          <div class="stat-sub">VERSIÓN 2.1.0</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-title">// CIFRADO</div>
+          <div class="stat-val" style="font-size:13px;">AES-256</div>
+          <div class="stat-sub">CANAL SEGURO</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-title">// SYNC</div>
+          <div class="stat-val" style="font-size:13px;">LIVE</div>
+          <div class="stat-sub">FIRESTORE RT</div>
+        </div>
+      </div>
+
+      <!-- LOG -->
+      <div class="log-box">
+        <div class="log-header">
+          <span>// REGISTRO DE ACTIVIDAD</span>
+          <span id="logCount">0 EVENTOS</span>
+        </div>
+        <div class="log-body" id="logBody"></div>
+      </div>
+    </div>
+
+    <!-- FOOTER -->
+    <div class="dash-footer">
+      <span>PROTOCOLO NOMOS © 2024 — ACCESO CONFIDENCIAL</span>
+      <span id="sessionId">SID:—</span>
+    </div>
+
+  </div>
+</div>
+
+<!-- ════ FIREBASE SDK ═════════════════════════════════ -->
+<script type="module">
+  import { initializeApp }           from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import {
+    getAuth,
+    signInWithEmailAndPassword,
+    createUserWithEmailAndPassword,
+    signOut,
+    onAuthStateChanged
+  }                                  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+  import {
+    getFirestore,
+    doc,
+    onSnapshot
+  }                                  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+  /* ── CONFIG ────────────────────────────────────────── */
+  const firebaseConfig = {
+    apiKey:            "AIzaSyCcwBC3Zr8JEItDibLUo-zjl62ZznkMyyc",
+    authDomain:        "protocolo-nomos.firebaseapp.com",
+    projectId:         "protocolo-nomos",
+    storageBucket:     "protocolo-nomos.firebasestorage.app",
+    messagingSenderId: "521968339776",
+    appId:             "1:521968339776:web:f8a5e6bfc4ac0e88a388a5",
+    measurementId:     "G-QJPXXVE63H"
+  };
+
+  const app  = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db   = getFirestore(app);
+
+  /* ── DOM REFS ──────────────────────────────────────── */
+  const screens    = { load: "loadScreen", login: "loginScreen", dash: "dashScreen" };
+  const emailIn    = document.getElementById("emailInput");
+  const passIn     = document.getElementById("passInput");
+  const btnLogin   = document.getElementById("btnLogin");
+  const btnReg     = document.getElementById("btnRegister");
+  const btnLogout  = document.getElementById("btnLogout");
+  const statusEl   = document.getElementById("loginStatus");
+  const progressEl = document.getElementById("loginProgress");
+  const saldoEl    = document.getElementById("saldoDisplay");
+  const metaBase   = document.getElementById("metaBase");
+  const metaMult   = document.getElementById("metaMult");
+  const userEmailEl= document.getElementById("userEmail");
+  const logBody    = document.getElementById("logBody");
+  const logCount   = document.getElementById("logCount");
+  const sessionEl  = document.getElementById("sessionId");
+
+  let unsubSnapshot = null;
+  let logEntries    = [];
+
+  /* ── SCREEN SWITCH ─────────────────────────────────── */
+  function showScreen(name) {
+    Object.values(screens).forEach(id => {
+      document.getElementById(id).classList.remove("active");
+    });
+    document.getElementById(screens[name]).classList.add("active");
+  }
+
+  /* ── CLOCK ─────────────────────────────────────────── */
+  function updateClock() {
+    const now = new Date();
+    document.getElementById("clockDisplay").textContent =
+      now.toUTCString().replace(/.*(\d{2}:\d{2}:\d{2}).*/, "$1") + " UTC";
+  }
+  updateClock();
+  setInterval(updateClock, 1000);
+
+  /* ── STATUS HELPERS ────────────────────────────────── */
+  function setStatus(msg, type="info") {
+    statusEl.textContent = msg;
+    statusEl.className = type;
+  }
+  function setLoading(on) {
+    progressEl.classList.toggle("active", on);
+    btnLogin.disabled  = on;
+    btnReg.disabled    = on;
+  }
+
+  /* ── ACTIVITY LOG ──────────────────────────────────── */
+  function addLog(msg, type="ok") {
+    const now   = new Date();
+    const ts    = now.toTimeString().slice(0, 8);
+    logEntries.unshift({ ts, msg, type });
+    if (logEntries.length > 10) logEntries.pop();
+    renderLog();
+  }
+  function renderLog() {
+    logBody.innerHTML = logEntries.map(e => `
+      <div class="log-entry">
+        <span class="ts">[${e.ts}]</span>
+        <span class="msg ${e.type}">${e.msg}</span>
+      </div>
+    `).join("");
+    logCount.textContent = logEntries.length + " EVENTOS";
+  }
+
+  /* ── FORMAT NUMBER ─────────────────────────────────── */
+  function formatMoney(num) {
+    return "$ " + num.toLocaleString("es-MX", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    });
+  }
+
+  /* ── LISTEN FIRESTORE ──────────────────────────────── */
+  function listenUserDoc(email) {
+    if (unsubSnapshot) unsubSnapshot();          // clean previous listener
+    const ref = doc(db, "usuarios", email);
+    unsubSnapshot = onSnapshot(ref,
+      (snap) => {
+        if (!snap.exists()) {
+          saldoEl.textContent = "$ 0.00";
+          metaBase.textContent = "—";
+          metaMult.textContent = "—";
+          addLog("DOCUMENTO NO ENCONTRADO EN FIRESTORE", "err");
+          return;
+        }
+        const data  = snap.data();
+        const base  = parseFloat(data.saldo_real    ?? 0);
+        const mult  = parseFloat(data.multiplicador ?? 1);
+        const total = base * mult;
+
+        saldoEl.classList.add("updating");
+        setTimeout(() => {
+          saldoEl.textContent  = formatMoney(total);
+          metaBase.textContent = formatMoney(base);
+          metaMult.textContent = mult.toFixed(2) + "x";
+          saldoEl.classList.remove("updating");
+        }, 250);
+
+        addLog(`SALDO ACTUALIZADO → ${formatMoney(total)}`, "ok");
+      },
+      (err) => {
+        addLog("ERROR FIRESTORE: " + err.code, "err");
+        console.error(err);
+      }
+    );
+  }
+
+  /* ── SESSION ID ────────────────────────────────────── */
+  function genSID() {
+    return "SID:" + Math.random().toString(36).substr(2,8).toUpperCase();
+  }
+
+  /* ── AUTH STATE ─────────────────────────────────────── */
+  onAuthStateChanged(auth, (user) => {
+    if (user) {
+      userEmailEl.textContent = user.email;
+      sessionEl.textContent   = genSID();
+      logEntries = [];
+      addLog("AUTENTICACIÓN EXITOSA · " + user.email, "ok");
+      addLog("CONECTANDO CON FIRESTORE...", "info");
+      listenUserDoc(user.email);
+      showScreen("dash");
+    } else {
+      if (unsubSnapshot) { unsubSnapshot(); unsubSnapshot = null; }
+      showScreen("login");
+    }
+  });
+
+  /* Show login after Firebase init check (brief delay for auth to restore) */
+  setTimeout(() => {
+    if (document.getElementById(screens.load).classList.contains("active")) {
+      // still on load → auth state hasn't fired yet; force login
+    }
+  }, 3000);
+
+  /* ── LOGIN ─────────────────────────────────────────── */
+  btnLogin.addEventListener("click", async () => {
+    const email = emailIn.value.trim();
+    const pass  = passIn.value;
+    if (!email || !pass) { setStatus("▶ INGRESA TUS CREDENCIALES", "error"); return; }
+    setLoading(true);
+    setStatus("VERIFICANDO IDENTIDAD...", "info");
+    try {
+      await signInWithEmailAndPassword(auth, email, pass);
+      setStatus("ACCESO CONCEDIDO", "ok");
+    } catch (e) {
+      setLoading(false);
+      const msgs = {
+        "auth/user-not-found":   "USUARIO NO REGISTRADO",
+        "auth/wrong-password":   "CONTRASEÑA INCORRECTA",
+        "auth/invalid-email":    "FORMATO DE EMAIL INVÁLIDO",
+        "auth/too-many-requests":"DEMASIADOS INTENTOS · ESPERA",
+        "auth/invalid-credential":"CREDENCIALES INVÁLIDAS"
+      };
+      setStatus("⛔ " + (msgs[e.code] ?? "ERROR: " + e.code), "error");
+    }
+  });
+
+  /* ── REGISTER ──────────────────────────────────────── */
+  btnReg.addEventListener("click", async () => {
+    const email = emailIn.value.trim();
+    const pass  = passIn.value;
+    if (!email || !pass) { setStatus("▶ INGRESA TUS DATOS", "error"); return; }
+    if (pass.length < 6) { setStatus("▶ CONTRASEÑA MÍNIMO 6 CARACTERES", "error"); return; }
+    setLoading(true);
+    setStatus("REGISTRANDO ACCESO...", "info");
+    try {
+      await createUserWithEmailAndPassword(auth, email, pass);
+      setStatus("REGISTRO EXITOSO · ACCEDIENDO...", "ok");
+    } catch (e) {
+      setLoading(false);
+      const msgs = {
+        "auth/email-already-in-use":"EMAIL YA REGISTRADO",
+        "auth/invalid-email":       "FORMATO DE EMAIL INVÁLIDO",
+        "auth/weak-password":       "CONTRASEÑA DEMASIADO DÉBIL"
+      };
+      setStatus("⛔ " + (msgs[e.code] ?? "ERROR: " + e.code), "error");
+    }
+  });
+
+  /* Allow Enter key on form */
+  passIn.addEventListener("keydown", (e) => { if (e.key === "Enter") btnLogin.click(); });
+
+  /* ── LOGOUT ────────────────────────────────────────── */
+  btnLogout.addEventListener("click", async () => {
+    addLog("CERRANDO SESIÓN...", "err");
+    await signOut(auth);
+  });
+</script>
+</body>
+</html>
